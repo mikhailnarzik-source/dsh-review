@@ -251,6 +251,8 @@ test('шапка: иконка 52, заголовок 20/600, чип-кнопк�
   assert.equal(refresh.props.style.padding, '0 14px')
   assert.equal(refresh.props.style.background, 'transparent')
   assert.equal(typeof refresh.props.onClick, 'function')
+  assert.equal(refresh.props.title, 't:refreshHint', 'у «Обновить» есть подсказка title')
+  assert.equal(refresh.props['aria-label'], 't:refresh', 'у «Обновить» есть aria-label')
 })
 
 test('чипы-статусы шапки: 32 px и тон по смыслу (success / warn / error / neutral)', () => {
@@ -325,13 +327,13 @@ test('карточка «Проект»: колонка, подпись отде
   )
 })
 
-test('карточка «Проект»: чип ветки 36 и три кнопки 36/10 в один ряд', () => {
+test('карточка «Проект»: чип ветки 32 и три кнопки 36/10 в один ряд', () => {
   const { nodes } = renderDetail(loadedStates())
 
   const branch = chipByText(nodes, 't:branchLinePrefix: main · 1↑/0↓')
   assert.ok(branch, 'нет чипа «Ветка: main · 1↑/0↓»')
   assert.match(branch.props.className, /chips?-info$|dshrv-page-chip-info$/)
-  assert.equal(branch.props.style.height, 36, 'статус-блок в секции — 36 px, как кнопки')
+  assert.equal(branch.props.style.height, 32, 'чип в секции — 32 px, как в шапке')
   assert.equal(branch.props.style.borderRadius, 10)
   assert.equal(branch.props.style.alignSelf, 'flex-start', 'чип не растягивается на всю карточку')
 
@@ -362,7 +364,7 @@ test('карточка «Проект»: чип ветки 36 и три кноп
   assert.match(css, /@media \(max-width: 480px\)\{.*\.dshrv-page-actions \.dshrv-page-button\{flex:1 1 100%/)
 })
 
-test('чипы-кнопки: 32 в шапке, 36 в секциях, радиус 10, padding 0 12, шрифт 600 12.5', () => {
+test('чипы-кнопки: 32 px (и в шапке, и в секциях), радиус 10, padding 0 12, шрифт 600 12.5', () => {
   const { nodes } = renderDetail(loadedStates())
   const list = chips(nodes)
   assert.equal(list.length, 5, 'чипы: шапка, ветка, сводка, два вида файлов')
@@ -370,7 +372,7 @@ test('чипы-кнопки: 32 в шапке, 36 в секциях, радиу�
   const header = list[0]
   assert.equal(header.props.style.height, 32)
   for (const chip of list.slice(1)) {
-    assert.equal(chip.props.style.height, 36, 'чипы внутри секций — 36 px')
+    assert.equal(chip.props.style.height, 32, 'чипы внутри секций — 32 px, как в шапке')
   }
 
   for (const chip of list) {
@@ -432,7 +434,7 @@ test('чипы вида файла: подпись и тон по смыслу',
     const chip = chipByText(nodes, label)
     assert.ok(chip, `нет чипа «${label}»`)
     assert.match(chip.props.className, new RegExp(`dshrv-page-chip-${tone}$`), `${label}: тон ${tone}`)
-    assert.equal(chip.props.style.height, 36)
+    assert.equal(chip.props.style.height, 32)
     assert.equal(chip.props.style.borderRadius, 10)
   }
 })
@@ -484,11 +486,11 @@ test('единая система кнопок: 36/32, радиус 10, мягк
   assert.doesNotMatch(css, /#fff|#ffffff/i, 'в CSS нет белого текста')
 })
 
-test('изменения: чип-сводка 36, строки списка и empty state', () => {
+test('изменения: чип-сводка 32, строки списка и empty state', () => {
   const withFiles = renderDetail(loadedStates())
   const summary = chipByText(withFiles.nodes, '2 t:filesCount · +10 / −3')
   assert.ok(summary, 'нет чипа-сводки в секции «Изменения»')
-  assert.equal(summary.props.style.height, 36)
+  assert.equal(summary.props.style.height, 32)
   assert.match(summary.props.className, /dshrv-page-chip-warn$/)
 
   const rows = withFiles.nodes.filter((node) => node.props?.className === 'dshrv-page-file')
@@ -534,6 +536,30 @@ test('свёрнутое состояние: только шапка, без к�
     0,
     'в свёрнутом виде карточки не показываются',
   )
+})
+
+test('неполный ответ /state: в чипах 0, а не undefined', () => {
+  const { nodes, texts } = renderDetail(statesWith({
+    1: { files: [{ path: 'x.js', kind: 'modified' }] },
+    13: true,
+  }))
+  assert.equal(texts.join(' ').includes('undefined'), false, 'в текстах страницы остался undefined')
+  assert.equal(JSON.stringify(nodes.map((node) => node.children)).includes('undefined'), false, 'в разметке остался undefined')
+  const summary = chipByText(nodes, '0 t:filesCount · +0 / −0')
+  assert.ok(summary, 'нет сводки с нулями вместо undefined')
+  assert.match(summary.props.className, /dshrv-page-chip-success$/)
+  assert.ok(texts.includes('+0 / −0'), 'в строке файла нули вместо undefined')
+  assert.ok(chipByText(nodes, 't:statusClean'), 'шапка не показала «Чисто»')
+})
+
+test('подсказки шапки и justify у абзацев', () => {
+  const { nodes } = renderDetail()
+  const chip = chips(nodes)[0]
+  assert.equal(chip.props.title, 't:statusHint: t:statusIdle', 'у статус-чипа подсказка с расшифровкой')
+  const subtitle = nodes.find((node) => node.type === 'p')
+  assert.ok(subtitle, 'нет подзаголовка страницы')
+  assert.equal(subtitle.props.style.textAlign, 'justify')
+  assert.equal(subtitle.props.style.hyphens, 'auto')
 })
 
 test('словари en и ru содержат одинаковые ключи', () => {

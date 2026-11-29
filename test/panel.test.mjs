@@ -190,6 +190,18 @@ test('main-панель: ключ plugin-review, шапка и настройк�
   const icon = tree.nodes.find((node) => node.props?.style?.width === 52 && node.props?.style?.height === 52)
   assert.ok(icon, 'нет квадрата-иконки 52×52')
 
+  // Шапка панели по п.1 гайда: статус-чип (ветка/изменения) и «Обновить» 32 px.
+  const chip = tree.nodes.find((node) => String(node.props?.className ?? '').startsWith('dshrv-page-chip'))
+  assert.ok(chip, 'нет статус-чипа в шапке панели')
+  assert.equal(chip.props.style.height, 32)
+  assert.equal(typeof chip.props.title, 'string')
+  const refresh = tree.nodes.find((node) => node.type === 'button' && textsOf(node).join('') === 't:refresh')
+  assert.ok(refresh, 'нет кнопки «Обновить» в шапке панели')
+  assert.equal(refresh.props.style.height, 32)
+  assert.equal(refresh.props.style.borderRadius, 10)
+  assert.equal(refresh.props.title, 't:refreshHint', 'у «Обновить» есть title')
+  assert.equal(typeof refresh.props.onClick, 'function')
+
   // Настройки плагина на месте: те же карточки-секции, что в plugins.detail.section.
   assert.ok(tree.texts.includes('t:sectionProject'), 'нет секции «Проект»')
   assert.ok(tree.texts.includes('t:sectionChanges'), 'нет секции «Изменения»')

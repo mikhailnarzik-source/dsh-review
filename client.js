@@ -52,6 +52,16 @@ window.__ModuleLoader__.load({
       panelSubtitle: 'Changes, tests, commit and pull request.',
       heading: 'Changes review',
       hint: 'Uncommitted files of this project: line diff and reverting a single file.',
+      statusHint: 'Status: loading, error, branch and uncommitted changes',
+      branchHint: 'Branch and the difference with origin',
+      refreshHint: 'Refresh changes, test directories and branch',
+      projectDirHint: 'Directory whose changes are read and where tests run',
+      runTestsHint: 'Run the project tests and show the output',
+      commitPushHint: 'Commit the changes and push them to origin',
+      createPrHint: 'Open a pull request for the selected branch',
+      revertHint: 'Revert changes in this file',
+      fileDiffHint: 'Show the line-by-line diff of this file',
+      commitConfirmHint: 'Create the commit and push it to origin',
       open: 'Open',
       collapse: 'Collapse',
       refresh: 'Refresh',
@@ -137,6 +147,16 @@ window.__ModuleLoader__.load({
       panelSubtitle: 'Изменения, тесты, коммит и pull request.',
       heading: 'Ревью изменений',
       hint: 'Незакоммиченные файлы проекта: построчный diff и откат одного файла.',
+      statusHint: 'Состояние: загрузка, ошибка, ветка и незакоммиченные изменения',
+      branchHint: 'Ветка и расхождение с origin',
+      refreshHint: 'Обновить изменения, каталоги с тестами и ветку',
+      projectDirHint: 'Каталог, изменения которого читаются и где запускаются тесты',
+      runTestsHint: 'Запустить тесты проекта и показать вывод',
+      commitPushHint: 'Закоммитить изменения и отправить их в origin',
+      createPrHint: 'Создать pull request для выбранной ветки',
+      revertHint: 'Откатить изменения в этом файле',
+      fileDiffHint: 'Показать построчный diff этого файла',
+      commitConfirmHint: 'Создать коммит и отправить его в origin',
       open: 'Открыть',
       collapse: 'Свернуть',
       refresh: 'Обновить',
@@ -301,8 +321,8 @@ window.__ModuleLoader__.load({
 
     /**
      * Чип-статус — «кнопка-близнец»: та же геометрия и шрифт, но не кликается.
-     * Высота 36 в секциях (32 в шапке и плотных строках), радиус 10,
-     * padding 0 12, рамка 1 px, шрифт 600 12.5, точка-индикатор 6 px слева.
+     * Высота 32 (как маленькая кнопка), радиус 10, padding 0 12, рамка 1 px,
+     * шрифт 600 12.5, точка-индикатор 6 px слева.
      * Заливки — мягкие токены темы: success/warn/error по смыслу, info — brand.
      */
     const CHIP_BASE = {
@@ -323,7 +343,7 @@ window.__ModuleLoader__.load({
       color: 'var(--dsw-alias-label-secondary)',
       background: 'transparent',
     }
-    const CHIP_SECTION = { height: 36 }
+    const CHIP_SECTION = { height: 32 }
     const CHIP_TONES = {
       neutral: {
         border: '1px solid var(--dsw-alias-border-l4)',
@@ -410,6 +430,8 @@ window.__ModuleLoader__.load({
         WebkitLineClamp: 2,
         WebkitBoxOrient: 'vertical',
         overflow: 'hidden',
+        textAlign: 'justify',
+        hyphens: 'auto',
       },
       headRight: { display: 'inline-flex', alignItems: 'center', gap: 8, marginLeft: 'auto', flex: '0 0 auto', flexWrap: 'wrap', minWidth: 0 },
       chipDot: { width: 6, height: 6, borderRadius: '50%', flex: '0 0 auto' },
@@ -446,8 +468,22 @@ window.__ModuleLoader__.load({
         hyphens: 'auto',
       },
       row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 },
-      hint: { fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary)', overflowWrap: 'anywhere' },
-      muted: { fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary)', overflowWrap: 'anywhere' },
+      hint: {
+        fontSize: 12,
+        lineHeight: 1.5,
+        color: 'var(--dsw-alias-label-tertiary)',
+        overflowWrap: 'anywhere',
+        textAlign: 'justify',
+        hyphens: 'auto',
+      },
+      muted: {
+        fontSize: 12,
+        lineHeight: 1.5,
+        color: 'var(--dsw-alias-label-tertiary)',
+        overflowWrap: 'anywhere',
+        textAlign: 'justify',
+        hyphens: 'auto',
+      },
       primary: { ...BTN.primary },
       secondary: { ...BTN.secondary },
       danger: { ...BTN.danger },
@@ -545,7 +581,13 @@ window.__ModuleLoader__.load({
         textAlign: 'center',
       },
       emptyIcon: { fontSize: 32, lineHeight: 1 },
-      emptyText: { fontSize: 12.5, lineHeight: 1.5, color: 'var(--dsw-alias-label-tertiary)' },
+      emptyText: {
+        fontSize: 12.5,
+        lineHeight: 1.5,
+        color: 'var(--dsw-alias-label-tertiary)',
+        textAlign: 'justify',
+        hyphens: 'auto',
+      },
       alert: {
         boxSizing: 'border-box',
         display: 'flex',
@@ -556,7 +598,13 @@ window.__ModuleLoader__.load({
         border: '1px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--dsw-alias-border-l2))',
         background: 'color-mix(in srgb, var(--dsw-alias-state-error-primary) 9%, var(--dsw-alias-bg-layer-1))',
       },
-      alertText: { fontSize: 12.5, lineHeight: 1.5, color: 'var(--dsw-alias-state-error-primary)' },
+      alertText: {
+        fontSize: 12.5,
+        lineHeight: 1.5,
+        color: 'var(--dsw-alias-state-error-primary)',
+        textAlign: 'justify',
+        hyphens: 'auto',
+      },
     }
 
     /** CSS, который нельзя задать inline: наведение, фокус, disabled и адаптив. */
@@ -592,6 +640,17 @@ window.__ModuleLoader__.load({
     let translate = (key) => key
 
     /**
+     * Число из ответа host: нечисловое значение (нет поля, `undefined`, строка)
+     * даёт 0 — чтобы в готовом UI не появлялось `undefined` и `NaN`.
+     * @param {unknown} value значение из ответа
+     * @returns {number} конечное число
+     */
+    function num(value) {
+      const parsed = Number(value)
+      return Number.isFinite(parsed) ? parsed : 0
+    }
+
+    /**
      * POST с таймаутом: даже зависший host-запрос не оставляет кнопку
      * в состоянии «Выполняется…» навсегда.
      * @param {string} path маршрут
@@ -624,7 +683,8 @@ window.__ModuleLoader__.load({
     /**
      * Чип-статус в единой системе с кнопками: та же высота, радиус, шрифт и
      * рамка, мягкая заливка по смыслу и точка-индикатор 6 px слева.
-     * `section` включает высоту 36 (статус-блок внутри карточки-секции).
+     * `section` оставлен для совместимости: чипы в секциях теперь тоже 32 px,
+     * как в шапке — единая высота чипов по всей странице.
      */
     function StatusChip({ tone, label, section, title, live, style }) {
       const name = typeof tone === 'string' && CHIP_TONES[tone] !== undefined ? tone : 'neutral'
@@ -643,7 +703,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Шапка страницы: квадрат с иконкой, заголовок, статус-чип и «Обновить». */
-    function PageHeader({ icon, title, subtitle, chipLabel, chipTone, refreshLabel, onRefresh, open, onToggle }) {
+    function PageHeader({ icon, title, subtitle, chipLabel, chipTone, chipTitle, refreshLabel, onRefresh, open, onToggle }) {
       return h(
         'div',
         { className: 'dshrv-page-head', style: UI.head },
@@ -657,10 +717,23 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'dshrv-page-head-right', style: UI.headRight },
-          h(StatusChip, { tone: chipTone, label: chipLabel, live: true }),
+          h(StatusChip, {
+            tone: chipTone,
+            label: chipLabel,
+            title: typeof chipTitle === 'string' && chipTitle !== '' ? chipTitle : translate('statusHint'),
+            live: true,
+          }),
           h(
             'button',
-            { type: 'button', className: 'dshrv-page-refresh', style: UI.refresh, onClick: onRefresh },
+            {
+              type: 'button',
+              className: 'dshrv-page-refresh',
+              style: UI.refresh,
+              onClick: onRefresh,
+              disabled: typeof onRefresh !== 'function',
+              title: translate('refreshHint'),
+              'aria-label': refreshLabel,
+            },
             refreshLabel,
           ),
           onToggle === undefined ? null : h(ToggleIcon, { open, onClick: onToggle }),
@@ -736,11 +809,12 @@ window.__ModuleLoader__.load({
 
     /**
      * Страница настроек: на странице плагина рисует себя целиком (шапка, карточки),
-     * а в панели левого меню — только содержимое (`bare`), потому что шапку и
-     * отступы даёт `ReviewPanelPage`.
+     * а в панели левого меню — с шапкой панели (`panel`): заголовок плагина и,
+     * как требует п.1 гайда, статус-чип ветки/изменений и «Обновить».
      */
     function ChangesCard(props) {
       const bare = props?.bare === true
+      const panelView = props?.panel === true
       const t = (key) => translate(key)
       const [open, setOpen] = React.useState(true)
       const [state, setState] = React.useState(null)
@@ -1027,7 +1101,7 @@ window.__ModuleLoader__.load({
             title: ok ? t('pushed') : `${t('commitCreated')} ✓ / ${t('pushFailed')}`,
             details: [
               `${t('repoLabel')}: ${commit?.repoPath ?? commit?.repo ?? '—'}${commit?.branch ? ` (${commit.branch})` : ''}`,
-              `${t('commitCreated')}: ${commit?.hash ?? commit?.commit ?? '—'}; ${t('filesCount')}: ${commit?.total ?? (Array.isArray(commit?.files) ? commit.files.length : 0)}`,
+              `${t('commitCreated')}: ${commit?.hash ?? commit?.commit ?? '—'}; ${t('filesCount')}: ${num(commit?.total ?? (Array.isArray(commit?.files) ? commit.files.length : 0))}`,
               `${t('remoteLabel')}: ${push?.remote ?? '—'}; ${t('branchLabel')}: ${push?.branch ?? '—'}; ${t('codeLabel')}: ${push?.exitCode ?? '—'}`,
               ...ok ? [] : [String(push?.message ?? '')],
             ],
@@ -1163,6 +1237,8 @@ window.__ModuleLoader__.load({
                 value: selectedDir,
                 disabled: busy,
                 onChange: (event) => setSelectedDir(event.target.value),
+                title: t('projectDirHint'),
+                'aria-label': t('projectDirLabel'),
               },
               ...projects.map(candidate => h(
                 'option',
@@ -1193,6 +1269,8 @@ window.__ModuleLoader__.load({
             style: { ...UI.secondary, opacity: canRunTests ? 1 : 0.55 },
             disabled: !canRunTests,
             onClick: () => void runTestsAction(),
+            title: t('runTestsHint'),
+            'aria-label': t('runTestsHint'),
           },
           action === 'tests' ? t('working') : t('runTests'),
         ),
@@ -1203,6 +1281,8 @@ window.__ModuleLoader__.load({
             style: { ...UI.secondary, opacity: busy ? 0.55 : 1 },
             disabled: busy,
             onClick: () => void beginCommitAndPush(),
+            title: t('commitPushHint'),
+            'aria-label': t('commitPushHint'),
           },
           action === 'prepare' ? t('working') : t('commitPush'),
         ),
@@ -1213,6 +1293,8 @@ window.__ModuleLoader__.load({
             style: { ...UI.secondary, opacity: busy ? 0.55 : 1 },
             disabled: busy,
             onClick: () => void beginPrCreate(),
+            title: t('createPrHint'),
+            'aria-label': t('createPrHint'),
           },
           action === 'preparePr' ? t('working') : t('createPr'),
         ),
@@ -1225,6 +1307,7 @@ window.__ModuleLoader__.load({
             style: { alignSelf: 'flex-start' },
             tone: Number.isFinite(branchInfo.behind) && branchInfo.behind > 0 ? 'warn' : 'info',
             label: `${t('branchLinePrefix')}: ${branchInfo.branch ?? '—'} · ${Number.isFinite(branchInfo.ahead) ? branchInfo.ahead : '—'}↑/${Number.isFinite(branchInfo.behind) ? branchInfo.behind : '—'}↓`,
+            title: t('branchHint'),
           })
         : branchError !== ''
           ? h(StatusChip, {
@@ -1298,12 +1381,13 @@ window.__ModuleLoader__.load({
                   style: { ...UI.primary, opacity: busy ? 0.55 : 1 },
                   disabled: busy,
                   onClick: () => void submitPr(),
+                  title: t('createPrHint'),
                 },
                 action === 'pr' ? t('working') : t('confirm'),
               ),
               h(
                 'button',
-                { className: 'dshrv-page-button', style: UI.secondary, disabled: busy, onClick: () => setPrPending(null) },
+                { className: 'dshrv-page-button', style: UI.secondary, disabled: busy, onClick: () => setPrPending(null), title: t('cancel') },
                 t('cancel'),
               ),
             ),
@@ -1315,7 +1399,7 @@ window.__ModuleLoader__.load({
             SectionCard,
             {
               key: 'pending-panel',
-              title: `${t('confirmCommitPush')} ${pending.total} ${t('filesCount')}${pending.branch !== '' ? ` (${pending.branch})` : ''}`,
+              title: `${t('confirmCommitPush')} ${num(pending.total)} ${t('filesCount')}${pending.branch !== '' ? ` (${pending.branch})` : ''}`,
             },
             h('span', { style: UI.muted }, `${t('repoLabel')}: ${pending.repoPath || pending.repo || '—'}`),
             h('span', { style: UI.muted }, `${t('projectDirResult')}: ${dirLabel(pending.dir)}`),
@@ -1327,7 +1411,7 @@ window.__ModuleLoader__.load({
             h(
               'pre',
               { style: UI.fileName },
-              pending.files.slice(0, 20).join('\n') + (pending.total > Math.min(pending.files.length, 20) ? `\n… +${pending.total - Math.min(pending.files.length, 20)}` : ''),
+              pending.files.slice(0, 20).join('\n') + (num(pending.total) > Math.min(pending.files.length, 20) ? `\n… +${num(pending.total) - Math.min(pending.files.length, 20)}` : ''),
             ),
             h('input', {
               className: 'dshrv-page-field',
@@ -1349,12 +1433,13 @@ window.__ModuleLoader__.load({
                   style: { ...UI.primary, opacity: busy ? 0.55 : 1 },
                   disabled: busy,
                   onClick: () => void submitCommitAndPush(),
+                  title: t('commitConfirmHint'),
                 },
                 action === 'commit' ? t('working') : t('confirm'),
               ),
               h(
                 'button',
-                { className: 'dshrv-page-button', style: UI.secondary, disabled: busy, onClick: () => setPending(null) },
+                { className: 'dshrv-page-button', style: UI.secondary, disabled: busy, onClick: () => setPending(null), title: t('cancel') },
                 t('cancel'),
               ),
             ),
@@ -1380,21 +1465,32 @@ window.__ModuleLoader__.load({
 
       const noticeLine = notice !== '' ? h('span', { style: UI.hint }, notice) : null
 
-      // Статус в шапке: ошибка, загрузка, число изменений или чистое дерево.
+      // Статус в шапке: ошибка, загрузка, ветка и число изменений или чистое дерево.
+      const branchName = branchInfo?.ok === true && typeof branchInfo.branch === 'string' && branchInfo.branch !== ''
+        ? branchInfo.branch
+        : ''
+      const changesTotal = state === null ? 0 : num(state.total)
       const chipTone = error !== ''
         ? 'error'
         : loading
           ? 'warn'
           : state !== null
-            ? (Number(state.total) === 0 ? 'success' : 'warn')
+            ? (changesTotal === 0 ? 'success' : 'warn')
             : 'neutral'
+      const chipStatus = state === null
+        ? t('statusIdle')
+        : changesTotal === 0
+          ? t('statusClean')
+          : `${t('statusChanges')}: ${changesTotal}`
       const chipLabel = error !== ''
         ? t('statusError')
         : loading
           ? t('loading')
           : state !== null
-            ? (Number(state.total) === 0 ? t('statusClean') : `${t('statusChanges')}: ${state.total}`)
+            ? (branchName === '' ? chipStatus : `${branchName} · ${chipStatus}`)
             : t('statusIdle')
+      // Полная расшифровка статуса — в title чипа: при нехватке места подпись обрезается.
+      const chipTitle = error !== '' ? error : `${t('statusHint')}: ${chipStatus}`
 
       const blocks = bare
         ? []
@@ -1402,11 +1498,12 @@ window.__ModuleLoader__.load({
             h('style', { key: 'page-css' }, PAGE_CSS),
             h(PageHeader, {
               key: 'page-head',
-              icon: '📝',
-              title: t('heading'),
-              subtitle: t('hint'),
+              icon: PANEL_EMOJI,
+              title: panelView ? t('title') : t('heading'),
+              subtitle: panelView ? t('panelSubtitle') : t('hint'),
               chipLabel,
               chipTone,
+              chipTitle,
               refreshLabel: loading ? t('loading') : t('refresh'),
               onRefresh: () => {
                 void load()
@@ -1418,14 +1515,16 @@ window.__ModuleLoader__.load({
             }),
           ]
 
+      const pageProps = bare
+        ? { className: 'dshrv-page-body', style: UI.body }
+        : {
+            className: 'dshrv-page',
+            style: UI.page,
+            ...(panelView ? { 'data-dsh-panel': PANEL_ID, 'aria-label': t('title') } : null),
+          }
+
       if (!open) {
-        return h(
-          'div',
-          bare
-            ? { className: 'dshrv-page-body', style: UI.body }
-            : { className: 'dshrv-page', style: UI.page },
-          blocks,
-        )
+        return h('div', pageProps, blocks)
       }
 
       blocks.push(
@@ -1504,8 +1603,8 @@ window.__ModuleLoader__.load({
               ? h(StatusChip, {
                   key: 'changes-summary',
                   section: true,
-                  tone: Number(state.total) === 0 ? 'success' : 'warn',
-                  label: `${state.total} ${t('filesCount')} · +${state.added} / −${state.removed}`,
+                  tone: changesTotal === 0 ? 'success' : 'warn',
+                  label: `${changesTotal} ${t('filesCount')} · +${num(state.added)} / −${num(state.removed)}`,
                 })
               : null,
             noticeLine,
@@ -1524,6 +1623,7 @@ window.__ModuleLoader__.load({
                   className: 'dshrv-page-file',
                   style: { ...UI.file, ...(selected === file.path ? UI.fileActive : null) },
                   onClick: () => void showDiff(file),
+                  title: `${t('fileDiffHint')}: ${file.path}`,
                 },
                 h(StatusChip, {
                   section: true,
@@ -1538,7 +1638,7 @@ window.__ModuleLoader__.load({
                 h(
                   'span',
                   { style: { marginLeft: 'auto', fontSize: 11.5, color: 'var(--dsw-alias-label-tertiary)', flex: '0 0 auto' } },
-                  `+${file.added} / −${file.removed}`,
+                  `+${num(file.added)} / −${num(file.removed)}`,
                 ),
               ),
               selected === file.path
@@ -1574,13 +1674,13 @@ window.__ModuleLoader__.load({
                           'div',
                           { style: UI.row },
                           h('span', { style: UI.hint }, t('confirmRevert')),
-                          h('button', { className: 'dshrv-page-danger', style: UI.danger, onClick: () => void revert(file) }, t('yes')),
-                          h('button', { className: 'dshrv-page-button', style: UI.secondary, onClick: () => setConfirm('') }, t('no')),
+                          h('button', { className: 'dshrv-page-danger', style: UI.danger, onClick: () => void revert(file), title: `${t('revertHint')}: ${file.path}` }, t('yes')),
+                          h('button', { className: 'dshrv-page-button', style: UI.secondary, onClick: () => setConfirm(''), title: t('cancel') }, t('no')),
                         )
                       : h(
                           'div',
                           { style: UI.row },
-                          h('button', { className: 'dshrv-page-danger', style: UI.danger, onClick: () => setConfirm(file.path) }, t('revert')),
+                          h('button', { className: 'dshrv-page-danger', style: UI.danger, onClick: () => setConfirm(file.path), title: `${t('revertHint')}: ${file.path}` }, t('revert')),
                         ),
                   )
                 : null,
@@ -1589,43 +1689,16 @@ window.__ModuleLoader__.load({
         ),
       )
 
-      return h(
-        'div',
-        bare
-          ? { className: 'dshrv-page-body', style: UI.body }
-          : { className: 'dshrv-page', style: UI.page },
-        blocks,
-      )
-    }
-
-    /** Заголовок панели: эмодзи-иконка, название плагина и короткий подзаголовок. */
-    function PanelHeader() {
-      return h(
-        'div',
-        { className: 'dshrv-panel-head', style: UI.head },
-        h('span', { style: UI.icon, 'aria-hidden': 'true' }, PANEL_EMOJI),
-        h(
-          'div',
-          { style: UI.headText },
-          h('h1', { style: UI.title }, translate('title')),
-          h('p', { style: UI.subtitle }, translate('panelSubtitle')),
-        ),
-      )
+      return h('div', pageProps, blocks)
     }
 
     /**
      * Главная панель плагина: та же страница настроек в центрированной колонке
-     * (maxWidth 960), но без страницы плагин-менеджера — только шапка плагина и
-     * его элементы управления.
+     * (maxWidth 960), но с шапкой панели — заголовок плагина, статус-чип
+     * ветки/изменений и кнопка «Обновить» (п.1 гайда).
      */
     function ReviewPanelPage() {
-      return h(
-        'section',
-        { className: 'dshrv-page', style: UI.page, 'aria-label': translate('title'), 'data-dsh-panel': PANEL_ID },
-        h('style', { key: 'page-css' }, PAGE_CSS),
-        h(PanelHeader, { key: 'panel-head' }),
-        h(ChangesCard, { key: 'settings', bare: true }),
-      )
+      return h(ChangesCard, { key: 'review-panel', panel: true })
     }
 
     /** Иконка строки левой панели: эмодзи в размер, который просит хост. */
