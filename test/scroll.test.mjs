@@ -22,7 +22,7 @@ const PACKAGE = JSON.parse(await readFile(new URL('../package.json', import.meta
 
 const PLUGIN = "dsh-review"
 const PACKAGE_NAME = PACKAGE.name
-const VERSION = "1.2.7"
+const VERSION = "1.2.8"
 const ROOT_SELECTOR = ".dshrv-page"
 const ARCH = "root"
 const HAS_DETAIL = true
