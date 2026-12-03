@@ -136,6 +136,8 @@ window.__ModuleLoader__.load({
       branchLinePrefix: 'Branch',
       sectionProject: 'Project',
       sectionChanges: 'Changes',
+      advancedTitle: 'More',
+      advancedHint: 'Pull request creation and the branch details are folded here; the main action is commit and push.',
       statusIdle: 'Ready',
       statusClean: 'Clean',
       statusChanges: 'Files changed',
@@ -231,6 +233,8 @@ window.__ModuleLoader__.load({
       branchLinePrefix: 'Ветка',
       sectionProject: 'Проект',
       sectionChanges: 'Изменения',
+      advancedTitle: 'Дополнительно',
+      advancedHint: 'Создание pull request и данные ветки свёрнуты здесь; основное действие — коммит и push.',
       statusIdle: 'Готово',
       statusClean: 'Чисто',
       statusChanges: 'Файлов изменено',
@@ -627,6 +631,12 @@ window.__ModuleLoader__.load({
       '.dshrv-page-project .dshrv-page-field{width:100%;max-width:100%;min-width:0;}',
       '.dshrv-page-file{transition:background .14s ease;overflow-wrap:anywhere;}',
       '.dshrv-page-file:hover{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 5%,transparent);}',
+      // «Дополнительно»: PR и данные ветки свёрнуты, на виду — статус и основное действие.
+      '.dshrv-page-acc{display:flex;flex-direction:column;min-width:0;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;background:var(--dsw-alias-bg-layer-1);}',
+      '.dshrv-page-acc-toggle{width:100%;justify-content:flex-start;gap:8px;text-align:left;}',
+      '.dshrv-page-acc-toggle:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover) !important;}',
+      '.dshrv-page-acc-body{display:flex;flex-direction:column;gap:10px;min-width:0;padding:0 16px 16px;border-top:.5px solid var(--dsw-alias-border-l1);padding-top:14px;}',
+      '.dshrv-page-acc-body[hidden]{display:none;}',
       // Адаптив: страница не вылезает за экран, строки переносятся.
       '.dshrv-page{overflow-wrap:anywhere;box-sizing:border-box;width:100%;min-width:0;min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:40px;}',
       '.dshrv-page-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}',
@@ -757,6 +767,30 @@ window.__ModuleLoader__.load({
           ),
         ),
         children,
+      )
+    }
+
+    /** Свёрнутый раздел второстепенного: кнопка-заголовок и скрытое тело. */
+    function Accordion({ title, children }) {
+      const [open, setOpen] = React.useState(false)
+      return h(
+        'section',
+        { className: 'dshrv-page-acc' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'dshrv-page-acc-toggle',
+            style: { ...BTN.secondary, height: 32, padding: '0 12px', justifyContent: 'flex-start' },
+            'aria-expanded': open === true ? 'true' : 'false',
+            title,
+            'aria-label': title,
+            onClick: () => setOpen(!open),
+          },
+          h('span', { 'aria-hidden': true, style: { fontSize: 12, lineHeight: 1 } }, open === true ? '▾' : '▸'),
+          h('span', null, title),
+        ),
+        h('div', { className: 'dshrv-page-acc-body', hidden: open !== true }, children),
       )
     }
 
@@ -1259,6 +1293,20 @@ window.__ModuleLoader__.load({
             style: { alignSelf: 'flex-start' },
           })
         : null
+      // Основное действие «Проекта» — коммит и push (primary), тесты — рядом.
+      // Создание PR и данные ветки живут в свёрнутом «Дополнительно».
+      const createPrButton = h(
+        'button',
+        {
+          className: 'dshrv-page-button',
+          style: { ...UI.secondary, opacity: busy ? 0.55 : 1 },
+          disabled: busy,
+          onClick: () => void beginPrCreate(),
+          title: t('createPrHint'),
+          'aria-label': t('createPrHint'),
+        },
+        action === 'preparePr' ? t('working') : t('createPr'),
+      )
       const actionsRow = h(
         'div',
         { className: 'dshrv-page-actions', style: UI.row },
@@ -1277,26 +1325,14 @@ window.__ModuleLoader__.load({
         h(
           'button',
           {
-            className: 'dshrv-page-button',
-            style: { ...UI.secondary, opacity: busy ? 0.55 : 1 },
+            className: 'dshrv-page-primary',
+            style: { ...UI.primary, opacity: busy ? 0.55 : 1 },
             disabled: busy,
             onClick: () => void beginCommitAndPush(),
             title: t('commitPushHint'),
             'aria-label': t('commitPushHint'),
           },
           action === 'prepare' ? t('working') : t('commitPush'),
-        ),
-        h(
-          'button',
-          {
-            className: 'dshrv-page-button',
-            style: { ...UI.secondary, opacity: busy ? 0.55 : 1 },
-            disabled: busy,
-            onClick: () => void beginPrCreate(),
-            title: t('createPrHint'),
-            'aria-label': t('createPrHint'),
-          },
-          action === 'preparePr' ? t('working') : t('createPr'),
         ),
       )
 
@@ -1465,10 +1501,8 @@ window.__ModuleLoader__.load({
 
       const noticeLine = notice !== '' ? h('span', { style: UI.hint }, notice) : null
 
-      // Статус в шапке: ошибка, загрузка, ветка и число изменений или чистое дерево.
-      const branchName = branchInfo?.ok === true && typeof branchInfo.branch === 'string' && branchInfo.branch !== ''
-        ? branchInfo.branch
-        : ''
+      // Статус в шапке: только состояние проверки. Ветка и число изменений —
+      // в «Проекте» и карточке «Изменения», поэтому в шапке их не дублируем.
       const changesTotal = state === null ? 0 : num(state.total)
       const chipTone = error !== ''
         ? 'error'
@@ -1487,7 +1521,7 @@ window.__ModuleLoader__.load({
         : loading
           ? t('loading')
           : state !== null
-            ? (branchName === '' ? chipStatus : `${branchName} · ${chipStatus}`)
+            ? chipStatus
             : t('statusIdle')
       // Полная расшифровка статуса — в title чипа: при нехватке места подпись обрезается.
       const chipTitle = error !== '' ? error : `${t('statusHint')}: ${chipStatus}`
@@ -1589,6 +1623,13 @@ window.__ModuleLoader__.load({
             projectsErrorLine,
             actionsRow,
           ),
+        ),
+        // Дополнительное действие — создание PR — свёрнуто.
+        h(
+          Accordion,
+          { key: 'advanced', title: t('advancedTitle') },
+          h('p', { style: UI.hint }, t('advancedHint')),
+          h('div', { style: UI.row }, createPrButton),
         ),
         prPanelBlock,
         pendingBlock,

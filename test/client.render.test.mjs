@@ -327,7 +327,7 @@ test('карточка «Проект»: колонка, подпись отде
   )
 })
 
-test('карточка «Проект»: чип ветки 32 и три кнопки 36/10 в один ряд', () => {
+test('карточка «Проект»: чип ветки 32 и две кнопки 36/10 в один ряд', () => {
   const { nodes } = renderDetail(loadedStates())
 
   const branch = chipByText(nodes, 't:branchLinePrefix: main · 1↑/0↓')
@@ -344,10 +344,14 @@ test('карточка «Проект»: чип ветки 32 и три кноп
   assert.equal(actions.props.style.gap, 8)
   assert.equal(actions.props.style.minWidth, 0)
 
+  // На виду два действия: тесты (secondary) и коммит+push (primary). Создание PR — в «Дополнительно».
   const buttons = (actions.children ?? []).filter((child) => child.type === 'button')
-  assert.equal(buttons.length, 3, 'в «Проекте» ровно три кнопки в одном ряду')
+  assert.equal(buttons.length, 2, 'в «Проекте» ровно две кнопки в одном ряду')
   const labels = buttons.map((button) => textsOf(button).join(''))
-  assert.deepEqual(labels, ['t:runTests', 't:commitPush', 't:createPr'])
+  assert.deepEqual(labels, ['t:runTests', 't:commitPush'])
+  assert.equal(buttons[0].props.className, 'dshrv-page-button', 'тесты — secondary')
+  assert.equal(buttons[1].props.className, 'dshrv-page-primary', 'коммит+push — один primary CTA')
+  assert.match(String(buttons[1].props.style.background), /brand-primary\) 18%/, 'primary — мягкая заливка brand')
   for (const button of buttons) {
     assert.equal(button.props.style.height, 36)
     assert.equal(button.props.style.borderRadius, 10)
@@ -362,6 +366,28 @@ test('карточка «Проект»: чип ветки 32 и три кноп
   // На узком экране кнопки растягиваются: 640 px — по две в ряд, 480 px — по одной.
   assert.match(css, /@media \(max-width: 640px\)\{.*\.dshrv-page-actions \.dshrv-page-button\{flex:1 1 calc\(50% - 4px\)/)
   assert.match(css, /@media \(max-width: 480px\)\{.*\.dshrv-page-actions \.dshrv-page-button\{flex:1 1 100%/)
+})
+
+test('«Дополнительно»: создание PR свёрнуто, на виду статус и основное действие', () => {
+  const { nodes, texts } = renderDetail(loadedStates())
+  const toggle = nodes.find((node) => node.props?.className === 'dshrv-page-acc-toggle')
+  assert.ok(toggle, 'нет свёрнутого блока «Дополнительно»')
+  assert.equal(toggle.props['aria-expanded'], 'false', 'по умолчанию свёрнуто')
+  assert.equal(toggle.props.title, 't:advancedTitle')
+  assert.equal(toggle.props.style.height, 32, 'кнопка-заголовок — 32 px')
+  assert.equal(toggle.props.style.borderRadius, 10)
+  const body = nodes.find((node) => node.props?.className === 'dshrv-page-acc-body')
+  assert.ok(body, 'тело свёрнутого блока')
+  assert.equal(body.props.hidden, true, 'тело скрыто атрибутом hidden')
+  assert.ok(textsOf(body).includes('t:advancedHint'), 'подсказка свёрнута')
+  const createPr = nodes.find((node) => node.type === 'button' && textsOf(node).join('') === 't:createPr')
+  assert.ok(createPr, 'кнопка «Создать PR» внутри «Дополнительно»')
+  assert.equal(createPr.props.title, 't:createPrHint')
+  assert.equal(createPr.props['aria-label'], 't:createPrHint')
+  // Статус проверки и основное действие остаются на виду.
+  assert.ok(chips(nodes).length >= 1, 'статус-чипы на виду')
+  assert.ok(nodes.some((node) => node.type === 'button' && textsOf(node).join('') === 't:commitPush'), 'основное действие на виду')
+  assert.ok(texts.includes('t:advancedTitle'), 'подпись «Дополнительно»')
 })
 
 test('чипы-кнопки: 32 px (и в шапке, и в секциях), радиус 10, padding 0 12, шрифт 600 12.5', () => {
