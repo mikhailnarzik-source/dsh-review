@@ -133,6 +133,9 @@ window.__ModuleLoader__.load({
       prMainWarning: 'You are on the base branch: switch to a feature branch before creating a PR.',
       branchInfoFailed: 'Could not read branch info',
       branchDetached: 'detached HEAD',
+      branchNoUpstream: 'no upstream',
+      retryPush: 'Retry push',
+      retryPushHint: 'Send the created commit to the remote again',
       branchLinePrefix: 'Branch',
       sectionProject: 'Project',
       sectionChanges: 'Changes',
@@ -230,6 +233,9 @@ window.__ModuleLoader__.load({
       prMainWarning: 'Вы на базовой ветке: перед PR переключитесь на отдельную ветку.',
       branchInfoFailed: 'Не удалось получить данные о ветке',
       branchDetached: 'Текущая ветка не выбрана',
+      branchNoUpstream: 'нет upstream',
+      retryPush: 'Повторить отправку',
+      retryPushHint: 'Ещё раз отправить уже созданный коммит в удалённый репозиторий',
       branchLinePrefix: 'Ветка',
       sectionProject: 'Проект',
       sectionChanges: 'Изменения',
@@ -622,7 +628,7 @@ window.__ModuleLoader__.load({
       '.dshrv-page-button:hover:not(:disabled),.dshrv-page-refresh:hover:not(:disabled),.dshrv-page-icon:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover) !important;}',
       '.dshrv-page-danger:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 24%,transparent) !important;}',
       '.dshrv-page-primary:active:not(:disabled),.dshrv-page-button:active:not(:disabled),.dshrv-page-danger:active:not(:disabled){transform:translateY(1px);}',
-      '.dshrv-page-field:focus-visible,.dshrv-page-primary:focus-visible,.dshrv-page-button:focus-visible,.dshrv-page-danger:focus-visible,.dshrv-page-refresh:focus-visible,.dshrv-page-icon:focus-visible{outline:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent);outline-offset:1px;}',
+      '.dshrv-page-field:focus-visible,.dshrv-page-primary:focus-visible,.dshrv-page-button:focus-visible,.dshrv-page-danger:focus-visible,.dshrv-page-refresh:focus-visible,.dshrv-page-icon:focus-visible,.dshrv-page-file:focus-visible,.dshrv-page-acc-toggle:focus-visible{outline:2px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 55%,transparent);outline-offset:1px;}',
       '.dshrv-page-primary:disabled,.dshrv-page-button:disabled,.dshrv-page-danger:disabled,.dshrv-page-refresh:disabled{opacity:.55;cursor:default;}',
       // Карточка «Проект»: одна колонка — подпись над полем, поле на всю ширину.
       '.dshrv-page-project{display:flex;flex-direction:column;gap:12px;min-width:0;}',
@@ -1141,6 +1147,10 @@ window.__ModuleLoader__.load({
             ],
             output: [commit?.output, push?.output].filter(part => typeof part === 'string' && part !== '').join('\n'),
             truncated: false,
+            // Коммит уже создан: при ошибке push даём повторить отправку,
+            // не требуя новых изменений (иначе кнопка «Отправить изменения»
+            // отвечала бы «Нет изменений для коммита» и push было не повторить).
+            ...ok ? {} : { retryPush: pending.dir },
           })
           setPending(null)
           await load()
@@ -1158,6 +1168,48 @@ window.__ModuleLoader__.load({
             truncated: false,
           })
           await load()
+        } finally {
+          setAction('')
+        }
+      }
+
+      // Повтор push после того, как коммит уже создан, а отправка не прошла.
+      const retryPushAction = async (dir) => {
+        if (action !== '') return
+        const targetDir = typeof dir === 'string' && dir !== '' ? dir : '.'
+        setAction('push')
+        setNotice('')
+        try {
+          let push
+          try {
+            push = await post(PUSH_PATH, { dir: targetDir, confirm: true })
+          } catch (cause) {
+            push = { ok: false, message: String(cause?.message ?? cause) }
+          }
+          const ok = push?.ok === true
+          setActionResult((previous) => {
+            const kept = previous !== null && Array.isArray(previous.details)
+              ? previous.details.slice(0, 2)
+              : []
+            return {
+              ok,
+              title: ok ? t('pushed') : t('pushFailed'),
+              details: [
+                ...kept,
+                `${t('remoteLabel')}: ${push?.remote ?? '—'}; ${t('branchLabel')}: ${push?.branch ?? '—'}; ${t('codeLabel')}: ${push?.exitCode ?? '—'}`,
+                ...ok ? [] : [String(push?.message ?? '')],
+              ],
+              output: typeof push?.output === 'string' ? push.output : '',
+              truncated: false,
+              ...ok ? {} : { retryPush: targetDir },
+            }
+          })
+          if (ok) {
+            await load()
+            await loadBranchInfo()
+          }
+        } catch (cause) {
+          setActionResult({ ok: false, title: String(cause?.message ?? cause), details: [], output: '', truncated: false, retryPush: targetDir })
         } finally {
           setAction('')
         }
@@ -1336,13 +1388,18 @@ window.__ModuleLoader__.load({
         ),
       )
 
+      const branchSync = branchInfo?.ok === true
+        ? Number.isFinite(branchInfo.ahead) && Number.isFinite(branchInfo.behind)
+          ? `${branchInfo.ahead}↑/${branchInfo.behind}↓`
+          : t('branchNoUpstream')
+        : ''
       const branchLine = branchInfo?.ok === true
         ? h(StatusChip, {
             key: 'branch-chip',
             section: true,
             style: { alignSelf: 'flex-start' },
             tone: Number.isFinite(branchInfo.behind) && branchInfo.behind > 0 ? 'warn' : 'info',
-            label: `${t('branchLinePrefix')}: ${branchInfo.branch ?? '—'} · ${Number.isFinite(branchInfo.ahead) ? branchInfo.ahead : '—'}↑/${Number.isFinite(branchInfo.behind) ? branchInfo.behind : '—'}↓`,
+            label: `${t('branchLinePrefix')}: ${branchInfo.branch ?? '—'} · ${branchSync}`,
             title: t('branchHint'),
           })
         : branchError !== ''
@@ -1356,6 +1413,15 @@ window.__ModuleLoader__.load({
             })
           : null
 
+      const prBlocked = prPending !== null && (
+        prPending.github === null
+        || (prPending.head !== '' && prPending.head === prPending.base)
+      )
+      const prBlockedHint = prPending === null
+        ? ''
+        : prPending.github === null
+          ? t('prNoGithub')
+          : t('prMainWarning')
       const prPanelBlock = prPending === null
         ? null
         : h(
@@ -1372,6 +1438,7 @@ window.__ModuleLoader__.load({
               style: UI.input,
               value: prPending.title,
               placeholder: t('prTitle'),
+              'aria-label': t('prTitle'),
               onChange: (event) => setPrPending({ ...prPending, title: event.target.value }),
             }),
             h('textarea', {
@@ -1379,6 +1446,7 @@ window.__ModuleLoader__.load({
               style: UI.textarea,
               value: prPending.body,
               placeholder: t('prBody'),
+              'aria-label': t('prBody'),
               onChange: (event) => setPrPending({ ...prPending, body: event.target.value }),
             }),
             h(
@@ -1392,6 +1460,7 @@ window.__ModuleLoader__.load({
                   className: 'dshrv-page-field',
                   style: { ...UI.input, flex: '1 1 140px', width: 'auto', minWidth: 0 },
                   value: prPending.base,
+                  'aria-label': t('prBase'),
                   onChange: (event) => setPrPending({ ...prPending, base: event.target.value }),
                 }),
               ),
@@ -1403,6 +1472,7 @@ window.__ModuleLoader__.load({
                   className: 'dshrv-page-field',
                   style: { ...UI.input, flex: '1 1 140px', width: 'auto', minWidth: 0 },
                   value: prPending.head,
+                  'aria-label': t('prHead'),
                   onChange: (event) => setPrPending({ ...prPending, head: event.target.value }),
                 }),
               ),
@@ -1414,10 +1484,11 @@ window.__ModuleLoader__.load({
                 'button',
                 {
                   className: 'dshrv-page-primary',
-                  style: { ...UI.primary, opacity: busy ? 0.55 : 1 },
-                  disabled: busy,
+                  style: { ...UI.primary, opacity: busy || prBlocked ? 0.55 : 1 },
+                  disabled: busy || prBlocked,
+                  'aria-disabled': busy || prBlocked ? 'true' : 'false',
                   onClick: () => void submitPr(),
-                  title: t('createPrHint'),
+                  title: prBlocked ? prBlockedHint : t('createPrHint'),
                 },
                 action === 'pr' ? t('working') : t('confirm'),
               ),
@@ -1454,6 +1525,7 @@ window.__ModuleLoader__.load({
               style: UI.input,
               value: pending.message,
               placeholder: t('commitMessage'),
+              'aria-label': t('commitMessage'),
               onChange: (event) => setPending({ ...pending, message: event.target.value }),
               onKeyDown: (event) => {
                 if (event.key === 'Enter') void submitCommitAndPush()
@@ -1493,6 +1565,24 @@ window.__ModuleLoader__.load({
                 : 'var(--dsw-alias-state-error-primary)',
             },
             ...(actionResult.details ?? []).map((line, index) => h('span', { key: `detail-${index}`, style: UI.muted }, line)),
+            actionResult.retryPush !== undefined
+              ? h(
+                  'div',
+                  { style: UI.row },
+                  h(
+                    'button',
+                    {
+                      className: 'dshrv-page-button',
+                      style: { ...UI.secondary, opacity: busy ? 0.55 : 1 },
+                      disabled: busy,
+                      onClick: () => void retryPushAction(actionResult.retryPush),
+                      title: t('retryPushHint'),
+                      'aria-label': t('retryPushHint'),
+                    },
+                    action === 'push' ? t('working') : t('retryPush'),
+                  ),
+                )
+              : null,
             typeof actionResult.output === 'string' && actionResult.output !== ''
               ? h('pre', { style: { ...UI.diff, maxHeight: 240 } }, actionResult.output)
               : null,
@@ -1561,14 +1651,21 @@ window.__ModuleLoader__.load({
         return h('div', pageProps, blocks)
       }
 
+      // Кнопку «Создать репозиторий git» показываем только когда ошибка
+      // действительно про отсутствие git (или про отклонённый первый коммит),
+      // а не при любой сетевой/иной ошибке.
+      const isNotGitError = /не является git-репозиторием|not a git repository/i.test(error)
+      const canInit = error !== '' && (isNotGitError || /первый коммит не создан/i.test(error))
+
       blocks.push(
         error !== ''
           ? h(
               'div',
-              { key: 'error', style: UI.alert },
+              { key: 'error', style: UI.alert, role: 'alert' },
               h('span', { style: UI.alertText }, error),
-              h('span', { style: UI.hint }, t('noGit')),
-              confirm === '__init__'
+              isNotGitError ? h('span', { style: UI.hint }, t('noGit')) : null,
+              canInit
+                ? (confirm === '__init__'
                 ? h(
                     'div',
                     { style: UI.row },
@@ -1608,7 +1705,8 @@ window.__ModuleLoader__.load({
                       { className: 'dshrv-page-button', style: UI.secondary, onClick: () => setConfirm('__init__') },
                       t('initGit'),
                     ),
-                  ),
+                  ))
+                : null,
             )
           : null,
         h(
@@ -1662,8 +1760,17 @@ window.__ModuleLoader__.load({
                 'div',
                 {
                   className: 'dshrv-page-file',
+                  role: 'button',
+                  tabIndex: 0,
+                  'aria-expanded': selected === file.path ? 'true' : 'false',
                   style: { ...UI.file, ...(selected === file.path ? UI.fileActive : null) },
                   onClick: () => void showDiff(file),
+                  onKeyDown: (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      void showDiff(file)
+                    }
+                  },
                   title: `${t('fileDiffHint')}: ${file.path}`,
                 },
                 h(StatusChip, {

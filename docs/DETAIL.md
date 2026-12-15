@@ -152,7 +152,7 @@ pull request на GitHub.
 | `/api/dsh-review/state` | список изменённых файлов и статистика |
 | `/api/dsh-review/diff` | `{path}` — построчный diff |
 | `/api/dsh-review/revert` | `{path, untracked?, confirm: true}` |
-| `/api/dsh-review/init` | `{confirm: true}` — `git init` и первый коммит |
+| `/api/dsh-review/init` | `{confirm: true}` — `git init` и первый коммит; те же запреты на секреты, опасные пути и лимит 500 файлов, что у `git-commit` |
 | `/api/dsh-review/projects` | `{ok, dir, candidates}` |
 | `/api/dsh-review/tests-run` | `{dir?, command?, timeoutSec?}` |
 | `/api/dsh-review/git-status` | `{dir}` → `{repo, repoPath, branch, files, total, warnings}` |

@@ -467,7 +467,7 @@ test('чипы вида файла: подпись и тон по смыслу',
 
 test('единая система кнопок: 36/32, радиус 10, мягкие заливки, нет белого на белом', () => {
   // Ветка ошибки: danger-кнопка подтверждения git init.
-  const errorBranch = renderDetail(statesWith({ 3: 'нет git', 6: '__init__' }))
+  const errorBranch = renderDetail(statesWith({ 3: 'проект не является git-репозиторием', 6: '__init__' }))
   // Ветка PR: primary-кнопка подтверждения.
   const prBranch = renderDetail(statesWith({
     2: false,
@@ -601,4 +601,139 @@ test('словари en и ru содержат одинаковые ключи',
     assert.ok(key in dictionaries.en, `en: нет ключа ${key}`)
     assert.ok(key in dictionaries.ru, `ru: нет ключа ${key}`)
   }
+})
+
+test('git init: кнопка только при ошибке про git, а не при любой ошибке', () => {
+  const notGit = 'проект не является git-репозиторием'
+  const offered = renderDetail(statesWith({ 3: notGit, 6: '' }))
+  assert.ok(
+    offered.nodes.some((node) => node.type === 'button' && textsOf(node).join('') === 't:initGit'),
+    'при ошибке «не git» есть кнопка создания репозитория',
+  )
+  assert.ok(offered.texts.includes('t:noGit'), 'подсказка про отсутствие git')
+
+  const confirmed = renderDetail(statesWith({ 3: notGit, 6: '__init__' }))
+  assert.ok(confirmed.texts.includes('t:initConfirm'), 'подтверждение первого коммита')
+  assert.ok(
+    confirmed.nodes.some((node) => node.type === 'button' && textsOf(node).join('') === 't:yes'),
+    'есть кнопка «Да, откатить/создать»',
+  )
+
+  // Сетевая ошибка: предлагать git init нельзя — это создало бы репозиторий
+  // и первый коммит в неподходящем месте.
+  const networkError = renderDetail(statesWith({ 3: 'сеть недоступна', 6: '__init__' }))
+  assert.equal(
+    networkError.nodes.some((node) => node.type === 'button' && textsOf(node).join('') === 't:initGit'),
+    false,
+    'при сетевой ошибке нет кнопки git init',
+  )
+  assert.equal(
+    networkError.nodes.some((node) => node.type === 'button' && textsOf(node).join('') === 't:yes'),
+    false,
+    'при сетевой ошибке нет подтверждения git init',
+  )
+  assert.equal(networkError.texts.includes('t:noGit'), false, 'нет ложной подсказки «проект пока не под git»')
+  const alert = networkError.nodes.find((node) => node.props?.role === 'alert')
+  assert.ok(alert, 'ошибка объявлена role=alert')
+
+  // Отклонённый первый коммит (например, из-за .env) — кнопку повтора оставляем.
+  const blocked = renderDetail(statesWith({ 3: 'отказ: первый коммит не создан — в файлах есть похожие на секреты: .env', 6: '' }))
+  assert.ok(
+    blocked.nodes.some((node) => node.type === 'button' && textsOf(node).join('') === 't:initGit'),
+    'после отклонённого первого коммита можно повторить после .gitignore',
+  )
+  assert.equal(blocked.texts.includes('t:noGit'), false, 'для отклонённого коммита нет подсказки «не под git»')
+})
+
+test('доступность: файлы открываются с клавиатуры, focus-visible у файлов и «Дополнительно»', () => {
+  const { nodes } = renderDetail(loadedStates())
+  const rows = nodes.filter((node) => node.props?.className === 'dshrv-page-file')
+  assert.equal(rows.length, 2)
+  for (const row of rows) {
+    assert.equal(row.props.role, 'button', 'строка файла — кнопка для скринридера')
+    assert.equal(row.props.tabIndex, 0, 'строка файла в порядке Tab')
+    assert.equal(row.props['aria-expanded'], 'false', 'состояние diff объявлено')
+    assert.equal(typeof row.props.onKeyDown, 'function')
+    let prevented = false
+    row.props.onKeyDown({ key: 'Enter', preventDefault: () => { prevented = true } })
+    assert.equal(prevented, true, 'Enter не прокручивает страницу, а открывает diff')
+    row.props.onKeyDown({ key: ' ', preventDefault: () => {} })
+    row.props.onKeyDown({ key: 'a', preventDefault: () => { throw new Error('лишняя клавиша не должна перехватываться') } })
+  }
+  const active = renderDetail(loadedStates({ 4: 'src/a.js' }))
+  const activeRow = active.nodes.find((node) => node.props?.className === 'dshrv-page-file')
+  assert.equal(activeRow.props['aria-expanded'], 'true', 'открытый файл помечен aria-expanded=true')
+
+  const css = pageCss(nodes)
+  assert.match(css, /\.dshrv-page-file:focus-visible/, 'focus-visible для строк файлов')
+  assert.match(css, /\.dshrv-page-acc-toggle:focus-visible/, 'focus-visible для кнопки «Дополнительно»')
+})
+
+test('PR: подтверждение заблокировано без GitHub и на базовой ветке, поля подписаны', () => {
+  const basePr = { title: 'Заголовок', body: '', base: 'main', head: 'feature', github: { owner: 'acme', repo: 'app' } }
+  const allowed = renderDetail(statesWith({ 17: basePr }))
+  const allowedButton = allowed.nodes.find((node) => node.type === 'button' && textsOf(node).join('') === 't:confirm')
+  assert.ok(allowedButton)
+  assert.equal(allowedButton.props.disabled, false)
+  assert.equal(allowedButton.props['aria-disabled'], 'false')
+  assert.equal(allowedButton.props.title, 't:createPrHint')
+
+  const noGithub = renderDetail(statesWith({ 17: { ...basePr, github: null } }))
+  const noGithubButton = noGithub.nodes.find((node) => node.type === 'button' && textsOf(node).join('') === 't:confirm')
+  assert.equal(noGithubButton.props.disabled, true, 'без GitHub подтверждать нечего')
+  assert.equal(noGithubButton.props['aria-disabled'], 'true')
+  assert.equal(noGithubButton.props.title, 't:prNoGithub')
+
+  const sameBranch = renderDetail(statesWith({ 17: { ...basePr, head: 'main' } }))
+  const sameButton = sameBranch.nodes.find((node) => node.type === 'button' && textsOf(node).join('') === 't:confirm')
+  assert.equal(sameButton.props.disabled, true, 'head === base заблокирован')
+  assert.equal(sameButton.props.title, 't:prMainWarning')
+
+  const labels = new Set(allowed.nodes.filter((node) => node.type === 'input' || node.type === 'textarea').map((node) => node.props?.['aria-label']))
+  for (const key of ['t:prTitle', 't:prBody', 't:prBase', 't:prHead']) {
+    assert.ok(labels.has(key), `поле PR подписано: ${key}`)
+  }
+  const withPending = renderDetail(loadedStates({ 10: { dir: '.', repo: '.', repoPath: '.', branch: 'main', files: ['a.js'], total: 1, warnings: [], message: '' } }))
+  const messageInput = withPending.nodes.find((node) => node.type === 'input' && node.props?.placeholder === 't:commitMessage')
+  assert.equal(messageInput.props['aria-label'], 't:commitMessage', 'поле сообщения коммита подписано')
+})
+
+test('push не прошёл после коммита: есть кнопка «Повторить отправку»', () => {
+  const failed = renderDetail(statesWith({
+    2: false,
+    9: {
+      ok: false,
+      title: 't:commitCreated ✓ / t:pushFailed',
+      details: ['t:repoLabel: . (main)', 't:commitCreated: abc123; t:filesCount: 1', 't:remoteLabel: origin; t:branchLabel: main; t:codeLabel: 1'],
+      output: 'fatal: unable to access',
+      truncated: false,
+      retryPush: '.publish/dsh-review',
+    },
+  }))
+  const retry = failed.nodes.find((node) => node.type === 'button' && textsOf(node).join('') === 't:retryPush')
+  assert.ok(retry, 'нет кнопки повтора push')
+  assert.equal(retry.props.title, 't:retryPushHint')
+  assert.equal(retry.props['aria-label'], 't:retryPushHint')
+  assert.equal(typeof retry.props.onClick, 'function')
+  assert.equal(retry.props.style.height, 36)
+  assert.equal(retry.props.style.borderRadius, 10)
+  assert.equal(retry.props.disabled, false)
+  assert.ok(failed.texts.includes('t:commitCreated ✓ / t:pushFailed'), 'видно, что коммит создан, а push нет')
+
+  const normal = renderDetail(loadedStates({
+    9: { ok: true, title: 't:pushed', details: [], output: '', truncated: false },
+  }))
+  assert.equal(
+    normal.nodes.some((node) => node.type === 'button' && textsOf(node).join('') === 't:retryPush'),
+    false,
+    'без ошибки push кнопки повтора нет',
+  )
+})
+
+test('ветка без upstream: человеческая подпись вместо прочерков', () => {
+  const { nodes } = renderDetail(loadedStates({ 15: { ok: true, branch: 'feature', ahead: null, behind: null } }))
+  const chip = chipByText(nodes, 't:branchLinePrefix: feature · t:branchNoUpstream')
+  assert.ok(chip, 'чип ветки без upstream показывает понятную подпись')
+  const noValues = renderDetail(loadedStates({ 15: { ok: true, branch: 'main', ahead: 1, behind: 0 } }))
+  assert.ok(chipByText(noValues.nodes, 't:branchLinePrefix: main · 1↑/0↓'), 'числа ahead/behind остались прежними')
 })

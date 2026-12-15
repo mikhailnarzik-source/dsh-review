@@ -19,6 +19,7 @@ import {
   resolveRepoRoot,
   tailText,
 } from '../lib/git.mjs'
+import { redactCredentials } from '../lib/safety.mjs'
 
 const run = promisify(execFile)
 
@@ -454,6 +455,72 @@ test('коммит: fatal от git add возвращается в message и ou
     assert.match(result.output, /fatal:/)
     assert.equal(result.exitCode, 128)
     assert.match(lastLines(result.message, 5), /fatal:/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('коммит: секрет внутри новой неотслеживаемой папки блокирует коммит', async () => {
+  const dir = await repository('review-nested-secret-')
+  try {
+    await mkdir(join(dir, 'fresh'), { recursive: true })
+    await writeFile(join(dir, 'fresh', '.env'), 'TOKEN=top-secret\n', 'utf8')
+    await writeFile(join(dir, 'app.js'), 'console.log(1)\n', 'utf8')
+
+    // status показывает «fresh/» одной строкой — проверка обязана видеть вложенный .env.
+    const status = await gitStatus({ rootDir: dir, dir: '.' })
+    assert.equal(status.ok, true)
+    assert.ok(status.warnings.some(warning => /секрет/.test(warning) && warning.includes('fresh/.env')))
+
+    const result = await commitChanges({ rootDir: dir, dir: '.', message: 'секрет', confirm: true })
+    assert.equal(result.ok, false)
+    assert.equal(result.blocked, true)
+    assert.match(result.message, /fresh\/\.env/)
+    assert.equal((await git(dir, ['diff', '--cached', '--name-only'])).trim(), '', 'git add не выполнялся')
+    await assert.rejects(() => git(dir, ['rev-parse', '--verify', 'HEAD']), 'коммита нет')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('коммит: опасный путь внутри новой папки блокирует коммит', async () => {
+  const dir = await repository('review-nested-danger-')
+  try {
+    await mkdir(join(dir, 'fresh', 'node_modules', 'dep'), { recursive: true })
+    await writeFile(join(dir, 'fresh', 'node_modules', 'dep', 'index.js'), 'x\n', 'utf8')
+    await writeFile(join(dir, 'fresh', 'debug.log'), 'log\n', 'utf8')
+    await writeFile(join(dir, 'app.js'), 'console.log(1)\n', 'utf8')
+
+    const result = await commitChanges({ rootDir: dir, dir: '.', message: 'мусор', confirm: true })
+    assert.equal(result.ok, false)
+    assert.equal(result.blocked, true)
+    assert.match(result.message, /fresh\/node_modules|fresh\/debug\.log/)
+    assert.equal((await git(dir, ['diff', '--cached', '--name-only'])).trim(), '', 'git add не выполнялся')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('redactCredentials: URL с логином и паролем скрываются в тексте', () => {
+  const raw = "fatal: unable to access 'https://user:ghp_secret@github.com/acme/app.git/': timeout"
+  const clean = redactCredentials(raw)
+  assert.ok(!clean.includes('ghp_secret'))
+  assert.ok(!clean.includes('user:'))
+  assert.ok(clean.includes('https://***@github.com/acme/app.git'))
+  assert.equal(redactCredentials('git@github.com:acme/app.git'), 'git@github.com:acme/app.git')
+})
+
+test('push: ошибка не возвращает токен из URL remote', async () => {
+  const dir = await repository('review-push-secret-')
+  try {
+    await writeFile(join(dir, 'a.txt'), 'x\n', 'utf8')
+    await git(dir, ['add', '.'])
+    await git(dir, ['commit', '-q', '-m', 'init'])
+    await git(dir, ['remote', 'add', 'origin', 'https://user:supersecret@127.0.0.1:1/nope.git'])
+    const result = await pushChanges({ rootDir: dir, dir: '.', confirm: true })
+    assert.equal(result.ok, false)
+    assert.ok(!JSON.stringify(result).includes('supersecret'), 'пароль из remote не попал в ответ push')
+    assert.match(result.message, /git push завершился ошибкой/)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

@@ -11,6 +11,7 @@ import {
   createPullRequest,
   parseRemote,
   parseGitHubRemote,
+  redactRemoteUrl,
 } from '../lib/github.mjs'
 
 const run = promisify(execFile)
@@ -276,6 +277,54 @@ test('createPullRequest: ответ 422 переводится в понятну
     assert.equal(result.ok, false)
     assert.match(result.message, /422/)
     assert.match(result.message, /A pull request already exists/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('redactRemoteUrl: логин, пароль и токен не попадают в ответы', () => {
+  assert.equal(
+    redactRemoteUrl('https://user:ghp_supersecret@github.com/acme/app.git'),
+    'https://***@github.com/acme/app.git',
+  )
+  assert.equal(
+    redactRemoteUrl('https://ghp_supersecret@github.com/acme/app.git'),
+    'https://***@github.com/acme/app.git',
+  )
+  assert.equal(redactRemoteUrl('git@github.com:acme/app.git'), 'git@github.com:acme/app.git')
+  assert.equal(redactRemoteUrl('https://github.com/acme/app.git'), 'https://github.com/acme/app.git')
+  assert.equal(redactRemoteUrl(''), '')
+})
+
+test('branchInfo: токен в URL origin не возвращается в remoteUrl и warnings', async () => {
+  const dir = await repoWithFeature()
+  try {
+    const secret = 'ghp_supersecret123'
+    await git(dir, ['remote', 'set-url', 'origin', `https://x-access-token:${secret}@github.com/acme/app.git`])
+    const info = await branchInfo({ rootDir: dir, dir: '.' })
+    assert.equal(info.ok, true)
+    assert.equal(info.github.owner, 'acme')
+    assert.ok(!JSON.stringify(info).includes(secret), 'токен из remote не попал в ответ branchInfo')
+    assert.ok(!String(info.remoteUrl).includes('x-access-token'), 'логин тоже скрыт')
+    assert.equal(info.remoteUrl, 'https://***@github.com/acme/app.git')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('branchInfo: пароль в не-GitHub origin не попадает в предупреждение', async () => {
+  const dir = await repository('review-gh-gitlab-pass-')
+  try {
+    await writeFile(join(dir, 'a.txt'), 'x\n', 'utf8')
+    await git(dir, ['add', '.'])
+    await git(dir, ['commit', '-q', '-m', 'init'])
+    const password = 'gitlab-super-password'
+    await git(dir, ['remote', 'add', 'origin', `https://user:${password}@gitlab.com/acme/app.git`])
+    const info = await branchInfo({ rootDir: dir, dir: '.' })
+    assert.equal(info.ok, true)
+    assert.equal(info.github, null)
+    assert.ok(!JSON.stringify(info).includes(password), 'пароль из remote не попал в ответ')
+    assert.ok(info.warnings.some(warning => /не GitHub/.test(warning) && warning.includes('gitlab.com')))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
