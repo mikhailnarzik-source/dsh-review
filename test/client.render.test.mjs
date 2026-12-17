@@ -737,3 +737,65 @@ test('ветка без upstream: человеческая подпись вме
   const noValues = renderDetail(loadedStates({ 15: { ok: true, branch: 'main', ahead: 1, behind: 0 } }))
   assert.ok(chipByText(noValues.nodes, 't:branchLinePrefix: main · 1↑/0↓'), 'числа ahead/behind остались прежними')
 })
+
+
+test('английские подписи результата не содержат русских значений', () => {
+  const { locales } = renderDetail()
+  const en = locales[0].dictionaries.en
+  assert.equal(en.remoteLabel, 'remote')
+  assert.equal(en.hashLabel, 'revision')
+  for (const value of [en.remoteLabel, en.hashLabel]) {
+    assert.doesNotMatch(value, /[\u0400-\u04FF]/, `в en остался русский текст: ${value}`)
+  }
+})
+
+test('доступность: notice и результат действия объявляются скринридеру', () => {
+  const notice = renderDetail(statesWith({ 7: 't:messageRequired' })).nodes.find(
+    (node) => node.type === 'span' && textsOf(node).join('') === 't:messageRequired',
+  )
+  assert.ok(notice, 'notice отрисован')
+  assert.equal(notice.props.role, 'status', 'notice объявлен status')
+  assert.equal(notice.props['aria-live'], 'polite', 'notice объявляется вежливо')
+
+  const resultPanel = (actionResult) => renderDetail(loadedStates({ 9: actionResult })).nodes.find(
+    (node) => node.type === 'section' && textsOf(node).includes(actionResult.title),
+  )
+  const okPanel = resultPanel({ ok: true, title: 't:pushed', details: [], output: '', truncated: false })
+  assert.ok(okPanel, 'успешный результат отрисован')
+  assert.equal(okPanel.props.role, 'status', 'успешный результат — status')
+
+  const failPanel = resultPanel({ ok: false, title: 't:pushFailed', details: [], output: '', truncated: false })
+  assert.ok(failPanel, 'ошибочный результат отрисован')
+  assert.equal(failPanel.props.role, 'alert', 'ошибка результата — alert')
+})
+
+test('detached HEAD: ветка без имени показывает существующую подпись', () => {
+  for (const branch of [null, '']) {
+    const { nodes } = renderDetail(loadedStates({ 15: { ok: true, branch, ahead: null, behind: null } }))
+    const chip = chipByText(nodes, 't:branchLinePrefix: t:branchDetached · t:branchNoUpstream')
+    assert.ok(chip, `ветка ${JSON.stringify(branch)} показывает branchDetached`)
+  }
+})
+
+test('diff: легенда объясняет красные строки, выбранный файл не меняет вёрстку', () => {
+  const { texts, locales } = renderDetail(loadedStates({
+    4: 'src/a.js',
+    5: [
+      { number: 1, kind: 'del', line: '-old' },
+      { number: 2, kind: 'add', line: '+new' },
+    ],
+  }))
+  assert.ok(texts.includes('t:diffLegend'), 'под diff есть пояснение цветов')
+  assert.match(locales[0].dictionaries.ru.diffLegend, /не ошибки/i)
+  assert.match(locales[0].dictionaries.en.diffLegend, /not an error/i)
+})
+
+test('выбранный каталог передаётся в state, diff, revert и init; автообновление только читает', () => {
+  assert.match(SOURCE, /post\(STATE_PATH, dir === '' \? \{\} : \{ dir \}\)/, 'state получает выбранный dir')
+  assert.match(SOURCE, /post\(DIFF_PATH, \{ path: file\.path, dir: selectedDir \}\)/, 'diff получает выбранный dir')
+  assert.match(SOURCE, /post\(REVERT_PATH, \{[^}]*dir: selectedDir/s, 'revert получает выбранный dir')
+  assert.match(SOURCE, /post\(INIT_PATH, \{ confirm: true, dir: selectedDir \}\)/, 'init получает выбранный dir')
+  assert.match(SOURCE, /setInterval\(refresh, 5000\)/, 'есть периодическое автообновление')
+  assert.match(SOURCE, /load\(\{ silent: true, dir: selectedDir \}\)/, 'автообновление тихое и не сбрасывает каталог')
+  assert.match(SOURCE, /loadBranchInfo\(\{ silent: true \}\)/, 'ветка обновляется без красной ошибки при сбое')
+})

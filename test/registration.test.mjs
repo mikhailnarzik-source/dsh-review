@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, rm, access } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -156,6 +156,92 @@ test('маршрут projects возвращает каталоги с тест�
     assert.equal(payload.candidates[0].kind, 'npm')
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('state и diff читают выбранный подкаталог, а не корень воркспейса', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'review-route-selected-'))
+  try {
+    const app = join(root, 'app')
+    await mkdir(app, { recursive: true })
+    await run('git', ['init', '-q', '-b', 'main'], { cwd: app })
+    await run('git', ['config', 'user.name', 'test'], { cwd: app })
+    await run('git', ['config', 'user.email', 'test@example.com'], { cwd: app })
+    await writeFile(join(app, 'a.txt'), 'one\n', 'utf8')
+    await run('git', ['add', '.'], { cwd: app })
+    await run('git', ['commit', '-q', '-m', 'init'], { cwd: app })
+    await writeFile(join(app, 'a.txt'), 'two\n', 'utf8')
+
+    const module = await import('../index.js')
+    const ctx = fakeContext({ projectDir: root })
+    module.apply(ctx)
+
+    const rootOnly = await callRoute(ctx, '/api/dsh-review/state', {})
+    assert.equal(rootOnly.ok, false, 'корень без .git не должен выдаваться за выбранный проект')
+    assert.match(rootOnly.message, /git-репозиторием/i)
+
+    const state = await callRoute(ctx, '/api/dsh-review/state', { dir: 'app' })
+    assert.equal(state.ok, true)
+    assert.equal(state.rel, 'app')
+    assert.deepEqual(state.files.map(file => file.path), ['a.txt'])
+    assert.equal(state.total, 1)
+
+    const diff = await callRoute(ctx, '/api/dsh-review/diff', { dir: 'app', path: 'a.txt' })
+    assert.equal(diff.ok, true)
+    assert.ok(diff.lines.some(entry => entry.kind === 'add' && entry.line.includes('+two')))
+    assert.ok(diff.lines.some(entry => entry.kind === 'del' && entry.line.includes('-one')))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('init с dir создаёт репозиторий в выбранном каталоге, а не в корне', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'review-route-init-selected-'))
+  try {
+    const app = join(root, 'app')
+    await mkdir(app, { recursive: true })
+    await writeFile(join(app, 'app.js'), 'export const value = 1\n', 'utf8')
+    const module = await import('../index.js')
+    const ctx = fakeContext({ projectDir: root })
+    module.apply(ctx)
+
+    const result = await callRoute(ctx, '/api/dsh-review/init', { dir: 'app', confirm: true })
+    assert.equal(result.ok, true)
+    await access(join(app, '.git'))
+    await assert.rejects(() => access(join(root, '.git')), 'корень воркспейса не должен становиться репозиторием')
+
+    const outside = await callRoute(ctx, '/api/dsh-review/init', { dir: '..', confirm: true })
+    assert.equal(outside.ok, false)
+    assert.match(outside.message, /вне рабочего пространства/i)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('changes_review принимает dir и показывает файлы подпроекта', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'review-tool-dir-'))
+  try {
+    const app = join(root, 'app')
+    await mkdir(app, { recursive: true })
+    await run('git', ['init', '-q', '-b', 'main'], { cwd: app })
+    await run('git', ['config', 'user.name', 'test'], { cwd: app })
+    await run('git', ['config', 'user.email', 'test@example.com'], { cwd: app })
+    await writeFile(join(app, 'a.txt'), 'one\n', 'utf8')
+    await run('git', ['add', '.'], { cwd: app })
+    await run('git', ['commit', '-q', '-m', 'init'], { cwd: app })
+    await writeFile(join(app, 'a.txt'), 'two\n', 'utf8')
+
+    const module = await import('../index.js')
+    const ctx = fakeContext({ projectDir: root })
+    module.apply(ctx)
+    const tool = ctx.toolsList.find(item => item.name === 'changes_review')
+    assert.ok(tool, 'changes_review зарегистрирован')
+    assert.equal(tool.parameters.properties.dir.type, 'string')
+    const text = await tool.execute({ dir: 'app' })
+    assert.match(String(text), /a\.txt/)
+    await assert.rejects(() => tool.execute({}), /git-репозиторием/i)
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 

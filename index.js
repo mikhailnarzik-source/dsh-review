@@ -7,9 +7,10 @@
  * GitHub API для PR.
  */
 import { readChanges, readDiff, revertFile, initRepository } from './lib/changes.mjs'
-import { runTests, detectProjects } from './lib/tests.mjs'
-import { commitChanges, pushChanges, gitStatus } from './lib/git.mjs'
+import { runTests, detectProjects, classifyProjectDir } from './lib/tests.mjs'
+import { commitChanges, pushChanges, gitStatus, resolveRepoRoot } from './lib/git.mjs'
 import { branchInfo, createPullRequest } from './lib/github.mjs'
+import { isAbsolute, resolve } from 'node:path'
 
 export const name = 'dsh-review'
 export const inject = ['tools', 'sessionPersistence', 'connection', 'workspaceRegistry', 'credentials']
@@ -54,6 +55,29 @@ async function projectDir(ctx) {
     // реестр недоступен — работаем от текущего каталога
   }
   return process.cwd()
+}
+
+/**
+ * Разрешить выбранный в UI каталог до корня его git-репозитория.
+ * Без dir сохраняется старое поведение — корень рабочего пространства.
+ */
+async function resolveSelectedRepo(ctx, dir) {
+  const root = await projectDir(ctx)
+  return await resolveRepoRoot(root, dir)
+}
+
+/**
+ * Разрешить каталог для `git init`: репозитория ещё нет, но каталог обязан
+ * существовать и находиться внутри рабочего пространства.
+ */
+async function resolveSelectedDirectory(ctx, dir) {
+  const root = await projectDir(ctx)
+  const requested = typeof dir === 'string' && dir.trim() !== '' ? dir.trim() : '.'
+  const target = isAbsolute(requested) ? resolve(requested) : resolve(root, requested)
+  const kind = classifyProjectDir(root, target)
+  if (kind === 'outside') return { ok: false, message: 'каталог вне рабочего пространства' }
+  if (kind === 'missing') return { ok: false, message: `каталог не найден: ${requested}` }
+  return { ok: true, dir: target, root }
 }
 
 /** Токен GitHub из credential store; пустая строка, если не сохранён. */
@@ -223,11 +247,13 @@ export function apply(ctx) {
         path: STATE_PATH,
         methods: ['POST'],
         requestBody: 'buffered',
-        fetch: async () => {
+        fetch: async (request) => {
           try {
-            const dir = await projectDir(ctx)
-            const changes = await readChanges(dir)
-            return json({ ok: true, dir, ...changes })
+            const body = await readBody(request)
+            const resolved = await resolveSelectedRepo(ctx, body.dir)
+            if (resolved.ok !== true) return json(resolved)
+            const changes = await readChanges(resolved.repo)
+            return json({ ok: true, dir: resolved.repo, rel: resolved.rel, ...changes })
           } catch (error) {
             return json({ ok: false, message: error instanceof Error ? error.message : String(error) })
           }
@@ -241,9 +267,10 @@ export function apply(ctx) {
         fetch: async (request) => {
           try {
             const body = await readBody(request)
-            const dir = await projectDir(ctx)
             if (typeof body.path !== 'string' || body.path === '') return json({ ok: false, message: 'не указан файл' })
-            const lines = await readDiff(dir, body.path)
+            const resolved = await resolveSelectedRepo(ctx, body.dir)
+            if (resolved.ok !== true) return json(resolved)
+            const lines = await readDiff(resolved.repo, body.path)
             return json({ ok: true, path: body.path, lines })
           } catch (error) {
             return json({ ok: false, message: error instanceof Error ? error.message : String(error) })
@@ -259,9 +286,10 @@ export function apply(ctx) {
           try {
             const body = await readBody(request)
             if (body.confirm !== true) return json({ ok: false, message: 'нужно подтверждение' })
-            const dir = await projectDir(ctx)
-            const result = await initRepository(dir)
-            return json({ ok: true, ...result })
+            const directory = await resolveSelectedDirectory(ctx, body.dir)
+            if (directory.ok !== true) return json(directory)
+            const result = await initRepository(directory.dir)
+            return json({ ok: true, dir: directory.dir, ...result })
           } catch (error) {
             return json({ ok: false, message: error instanceof Error ? error.message : String(error) })
           }
@@ -277,8 +305,9 @@ export function apply(ctx) {
             const body = await readBody(request)
             if (body.confirm !== true) return json({ ok: false, message: 'нужно подтверждение' })
             if (typeof body.path !== 'string' || body.path === '') return json({ ok: false, message: 'не указан файл' })
-            const dir = await projectDir(ctx)
-            const result = await revertFile(dir, body.path, body.untracked === true)
+            const resolved = await resolveSelectedRepo(ctx, body.dir)
+            if (resolved.ok !== true) return json(resolved)
+            const result = await revertFile(resolved.repo, body.path, body.untracked === true)
             return json({ ok: true, ...result })
           } catch (error) {
             return json({ ok: false, message: error instanceof Error ? error.message : String(error) })
@@ -435,11 +464,14 @@ export function apply(ctx) {
         type: 'object',
         properties: {
           path: { type: 'string', description: 'Путь файла для diff; без него возвращается только список файлов.' },
+          dir: { type: 'string', description: 'Каталог проекта относительно корня воркспейса, например ".publish/dsh-review"; "." — корень.' },
         },
       },
       output: TEXT_OUTPUT,
       async execute(input) {
-        const dir = await projectDir(ctx)
+        const resolved = await resolveSelectedRepo(ctx, input?.dir)
+        if (resolved.ok !== true) throw new Error(String(resolved.message ?? 'каталог не является git-репозиторием'))
+        const dir = resolved.repo
         const changes = await readChanges(dir)
         if (typeof input?.path !== 'string' || input.path === '') return formatChanges(dir, changes)
         const lines = await readDiff(dir, input.path)

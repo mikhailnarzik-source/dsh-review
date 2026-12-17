@@ -61,6 +61,7 @@ window.__ModuleLoader__.load({
       createPrHint: 'Open a pull request for the selected branch',
       revertHint: 'Revert changes in this file',
       fileDiffHint: 'Show the line-by-line diff of this file',
+      diffLegend: 'Red lines are removed lines, green lines are added. This is a normal diff, not an error.',
       commitConfirmHint: 'Create the commit and push it to origin',
       open: 'Open',
       collapse: 'Collapse',
@@ -100,7 +101,7 @@ window.__ModuleLoader__.load({
       commitFailed: 'Commit failed',
       pushed: 'Pushed',
       pushFailed: 'Push failed',
-      remoteLabel: 'удалённый репозиторий',
+      remoteLabel: 'remote',
       branchLabel: 'branch',
       codeLabel: 'code',
       durationLabel: 'duration',
@@ -117,7 +118,7 @@ window.__ModuleLoader__.load({
       repoLabel: 'repo',
       warningsLabel: 'warnings',
       requestTimeout: 'Request timeout',
-      hashLabel: 'версия',
+      hashLabel: 'revision',
       choosePublishHint: 'Choose a directory with its own repository, e.g. .publish/<name>.',
       createPr: 'Create PR',
       prPanelTitle: 'Create pull request',
@@ -161,6 +162,7 @@ window.__ModuleLoader__.load({
       createPrHint: 'Создать pull request для выбранной ветки',
       revertHint: 'Откатить изменения в этом файле',
       fileDiffHint: 'Показать построчный diff этого файла',
+      diffLegend: 'Красные строки — удалённые, зелёные — добавленные. Это обычный diff, а не ошибки.',
       commitConfirmHint: 'Создать коммит и отправить его в origin',
       open: 'Открыть',
       collapse: 'Свернуть',
@@ -758,10 +760,10 @@ window.__ModuleLoader__.load({
     }
 
     /** Карточка-секция: акцентная полоска, заголовок 14/600 и содержимое. */
-    function SectionCard({ title, titleColor, children }) {
+    function SectionCard({ title, titleColor, role, children }) {
       return h(
         'section',
-        { style: UI.card },
+        { style: UI.card, ...(role === undefined ? null : { role }) },
         h(
           'div',
           { style: UI.sectionHead },
@@ -875,19 +877,29 @@ window.__ModuleLoader__.load({
       const [branchError, setBranchError] = React.useState('')
       const [prPending, setPrPending] = React.useState(null)
 
-      const load = React.useCallback(async () => {
-        setLoading(true)
-        setError('')
-        try {
-          const result = await post(STATE_PATH, {})
-          if (result?.ok === true) setState(result)
-          else setError(String(result?.message ?? t('failed')))
-        } catch (cause) {
-          setError(String(cause?.message ?? cause))
-        } finally {
-          setLoading(false)
+      const load = React.useCallback(async (options = {}) => {
+        const silent = options?.silent === true
+        const dir = typeof options?.dir === 'string' ? options.dir : selectedDir
+        if (!silent) {
+          setLoading(true)
+          setError('')
         }
-      }, [])
+        try {
+          const result = await post(STATE_PATH, dir === '' ? {} : { dir })
+          if (result?.ok === true) {
+            setState(result)
+            setError('')
+          } else if (!silent) {
+            setError(String(result?.message ?? t('failed')))
+          }
+        } catch (cause) {
+          // Тихий опрос не должен мигать красной ошибкой из-за секундной
+          // недоступности git; явное действие/первичная загрузка покажут её.
+          if (!silent) setError(String(cause?.message ?? cause))
+        } finally {
+          if (!silent) setLoading(false)
+        }
+      }, [selectedDir])
 
       // Список каталогов с тестами: заполняется при монтировании и по «Обновить».
       const loadProjects = React.useCallback(async () => {
@@ -912,37 +924,67 @@ window.__ModuleLoader__.load({
       }, [loadProjects])
 
       // Ветка выбранного каталога: ahead/behind и данные для PR.
-      const loadBranchInfo = React.useCallback(async () => {
+      const loadBranchInfo = React.useCallback(async (options = {}) => {
+        const silent = options?.silent === true
         const dir = selectedDir !== '' ? selectedDir : '.'
         try {
           const data = await post(BRANCH_INFO_PATH, { dir }, 60000)
           if (data?.ok === true) {
             setBranchInfo(data)
             setBranchError('')
-          } else {
+          } else if (!silent) {
             setBranchInfo(null)
             setBranchError(String(data?.message ?? t('branchInfoFailed')))
           }
         } catch (cause) {
-          setBranchInfo(null)
-          setBranchError(String(cause?.message ?? cause))
+          if (!silent) {
+            setBranchInfo(null)
+            setBranchError(String(cause?.message ?? cause))
+          }
         }
       }, [selectedDir])
 
       React.useEffect(() => {
+        if (!projectsReady) return
         void loadBranchInfo()
-      }, [loadBranchInfo])
+      }, [loadBranchInfo, projectsReady])
 
       React.useEffect(() => {
-        if (!open) return
-        void load()
-      }, [open, load])
+        if (!open || !projectsReady) return
+        void load({ dir: selectedDir })
+      }, [open, load, projectsReady, selectedDir])
+
+      // Автообновление: пока панель открыта, изменения и ветка перечитываются
+      // тихо (без мигания «Загрузка» и красной ошибки), а также сразу при
+      // возврате фокуса в окно. Коммит/push по-прежнему только по кнопке.
+      React.useEffect(() => {
+        if (!open || !projectsReady) return undefined
+        const refresh = () => {
+          if (action !== '') return
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+          void load({ silent: true, dir: selectedDir })
+          void loadBranchInfo({ silent: true })
+        }
+        const timer = setInterval(refresh, 5000)
+        const hasWindow = typeof window !== 'undefined' && typeof window.addEventListener === 'function'
+        if (hasWindow) window.addEventListener('focus', refresh)
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+          document.addEventListener('visibilitychange', refresh)
+        }
+        return () => {
+          clearInterval(timer)
+          if (hasWindow) window.removeEventListener('focus', refresh)
+          if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+            document.removeEventListener('visibilitychange', refresh)
+          }
+        }
+      }, [action, load, loadBranchInfo, open, projectsReady, selectedDir])
 
       const showDiff = async (file) => {
         setSelected(file.path)
         setDiff([])
         try {
-          const result = await post(DIFF_PATH, { path: file.path })
+          const result = await post(DIFF_PATH, { path: file.path, dir: selectedDir })
           if (result?.ok === true) setDiff(result.lines ?? [])
           else setError(String(result?.message ?? ''))
         } catch (cause) {
@@ -954,6 +996,7 @@ window.__ModuleLoader__.load({
         try {
           const result = await post(REVERT_PATH, {
             path: file.path,
+            dir: selectedDir,
             untracked: file.kind === 'untracked',
             confirm: true,
           })
@@ -1399,7 +1442,7 @@ window.__ModuleLoader__.load({
             section: true,
             style: { alignSelf: 'flex-start' },
             tone: Number.isFinite(branchInfo.behind) && branchInfo.behind > 0 ? 'warn' : 'info',
-            label: `${t('branchLinePrefix')}: ${branchInfo.branch ?? '—'} · ${branchSync}`,
+            label: `${t('branchLinePrefix')}: ${typeof branchInfo.branch === 'string' && branchInfo.branch !== '' ? branchInfo.branch : t('branchDetached')} · ${branchSync}`,
             title: t('branchHint'),
           })
         : branchError !== ''
@@ -1563,6 +1606,7 @@ window.__ModuleLoader__.load({
               titleColor: actionResult.ok
                 ? 'var(--dsw-alias-state-success-primary)'
                 : 'var(--dsw-alias-state-error-primary)',
+              role: actionResult.ok ? 'status' : 'alert',
             },
             ...(actionResult.details ?? []).map((line, index) => h('span', { key: `detail-${index}`, style: UI.muted }, line)),
             actionResult.retryPush !== undefined
@@ -1589,7 +1633,7 @@ window.__ModuleLoader__.load({
             actionResult.truncated === true ? h('span', { style: UI.muted }, t('outputTruncated')) : null,
           )
 
-      const noticeLine = notice !== '' ? h('span', { style: UI.hint }, notice) : null
+      const noticeLine = notice !== '' ? h('span', { style: UI.hint, role: 'status', 'aria-live': 'polite' }, notice) : null
 
       // Статус в шапке: только состояние проверки. Ветка и число изменений —
       // в «Проекте» и карточке «Изменения», поэтому в шапке их не дублируем.
@@ -1677,7 +1721,7 @@ window.__ModuleLoader__.load({
                         style: UI.danger,
                         onClick: async () => {
                           try {
-                            const result = await post(INIT_PATH, { confirm: true })
+                            const result = await post(INIT_PATH, { confirm: true, dir: selectedDir })
                             if (result?.ok === true) {
                               setError('')
                               setConfirm('')
@@ -1817,6 +1861,7 @@ window.__ModuleLoader__.load({
                         ),
                       ),
                     ),
+                    h('div', { style: UI.hint }, t('diffLegend')),
                     confirm === file.path
                       ? h(
                           'div',
@@ -1960,7 +2005,18 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
-      ctx.locale.register(NS, { en, ru })
+      const registerLocale = () => {
+        try {
+          return ctx.locale.register(NS, { en, ru })
+        } catch (error) {
+          // HMR заменяет модуль поверх прежнего экземпляра. Словарь старой
+          // версии мог остаться без disposer — не теряем из-за него панель.
+          if (!String(error?.message ?? error).includes(`locale namespace "${NS}" already has locale`)) throw error
+          return () => {}
+        }
+      }
+      if (typeof ctx.effect === 'function') ctx.effect(registerLocale, 'dsh-review: locale dictionaries')
+      else registerLocale()
       translate = ctx.locale.bind(NS)
 
       // Панель в левом меню: main — всегда, строка sidebar — только если закреплена.
